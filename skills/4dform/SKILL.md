@@ -1,0 +1,586 @@
+---
+name: 4dform
+description: >
+  Design, modify, and validate 4D Form source files (.4DForm): form and
+  object JSON structure, per-object reference material (including list box
+  display defaults), layout geometry (rendered vs declared size, alignment,
+  overlap checks with form_layout_calc.py), an index of the official form
+  documentation pages, the authoring protocol to follow, and schema
+  validation against the 4D Form schema. Render standalone PNG previews
+  from a .4DForm path with fourdform on macOS or Windows for quick visual assessment,
+  then use 4D/tool4d captures for a second opinion when needed.
+---
+
+# 4D Form
+
+## Scope
+
+This skill covers 4D Form source files:
+
+* `*.4DForm`
+
+A `.4DForm` file is a 4D-specific JSON artifact.
+
+Do not treat a `.4DForm` as generic JSON. Generic JSON validity is necessary
+but is not sufficient to establish that the artifact is a valid 4D Form.
+
+This skill owns form design as well as form validation. Object-level
+knowledge lives in `references/` and is loaded on demand -- see the route
+table below.
+
+### Not in this skill
+
+* `.4dm` code validation -- `skills/4dlsp/SKILL.md`
+* 4D command and OOP class syntax -- `skills/4dlang/SKILL.md`. Before
+  writing geometry code (centring, `OBJECT SET COORDINATES`, sizes from
+  `OBJECT GET BEST SIZE`): 4D evaluates arithmetic **left to right with no
+  precedence**, so `$l+($r-$l-$w)\2` is wrong. Parenthesise every
+  sub-expression (`skills/4dlang/references/pitfalls.md`).
+* project layout, `.gitignore`, `menus.json`, `roles.json` --
+  `skills/4dproject/SKILL.md`
+* stylesheets, dark mode, Liquid Glass / form themes --
+  `skills/4dcss/SKILL.md`
+* XLIFF and `:xliff:` labels -- `skills/4dlocalise/SKILL.md`
+* `compatibilityVersion` and `tokenizedText` -- `skills/4dproject/SKILL.md`
+* running tool4d or 4D from a shell -- `skills/4dcli/SKILL.md`
+* the startup method and the window a form opens in --
+  `skills/4dstartup/SKILL.md`
+* provisioning `boon` and the other helper binaries --
+  `skills/4dtools/SKILL.md`
+
+## Authoring Protocol
+
+Follow these four phases in order. Announce the phase before each action,
+for example:
+
+```
+PHASE: BUILD -- creating Forms/Login/form.4DForm
+```
+
+The announcement is not decoration. If you cannot name the phase you are
+in, you have drifted, and drifting into open-ended exploration is the
+known failure mode for this task.
+
+### PHASE: ROUTE (one step)
+
+Read the route table below. Name the reference file(s) the task needs.
+Do not open them yet. Do not list directories to "understand the
+structure" -- the structure is fixed and is given in this file.
+
+### PHASE: READ (hard cap)
+
+Read each selected file **exactly once**. Then stop reading.
+
+The reading budget for a whole task is:
+
+* `references/form-concepts.md` -- once, for any form work
+* one file from `references/objects/` per object type in the task
+* `references/property-reference.md` -- only when resolving a specific
+  property name you could not resolve from the object file
+* `references/screenshot-rendering.md` -- only when rendering a capture
+* `references/async-ui.md` -- only when the form runs long work (timers,
+  workers, HTTP callbacks)
+* `references/layout.md` -- only when setting or checking object geometry
+* `references/docs-index.md` -- only when the object file and
+  `references/property-reference.md` leave a question open
+
+You will never need more than three reference files for a single-object
+task. There is no prerequisite chain to follow and nothing to remember
+across turns: if you lose context, re-enter at PHASE: ROUTE and read the
+one file the current object needs.
+
+### PHASE: BUILD
+
+Create the files. Start from the skeleton below rather than from an empty
+buffer:
+
+```
+Project/Sources/Forms/<FormName>/form.4DForm
+Project/Sources/Forms/<FormName>/method.4dm                    (if the form has a form method)
+Project/Sources/Forms/<FormName>/ObjectMethods/<Object>.4dm    (per wired object)
+```
+
+### PHASE: VALIDATE
+
+Run the done-gate below. The task is not finished until it passes.
+
+## Stuck Detector
+
+This detector applies to **research** -- PHASE: ROUTE and PHASE: READ. It
+never restricts work on the artifacts you are building or validating:
+re-reading a `form.4DForm` you are editing, re-listing `ObjectMethods/`
+during the done-gate, and reading back a file you just wrote are all
+normal and expected.
+
+While researching, any of these means **stop researching and start
+building**:
+
+* You are about to read a file under `references/` that you have already
+  read.
+* You are about to list a directory in order to decide what to read next,
+  having already listed it.
+* You are about to list a directory "to understand the structure".
+* Three consecutive reference reads or exploratory listings have happened
+  with no file write between them.
+* Your last message began with "Let me look at", "Let me examine", or any
+  other phrase that describes looking rather than doing.
+
+The recovery is always the same: go to PHASE: BUILD, write the skeleton to
+disk, and fill it in from there.
+
+## Starting Skeleton
+
+**START FROM THIS -- fill in the objects.** Write it to
+`Project/Sources/Forms/<FormName>/form.4DForm`, then add objects to
+`pages[1].objects`.
+
+```json
+{
+  "$4d": {
+    "version": "1",
+    "kind": "form"
+  },
+  "windowSizingX": "variable",
+  "windowSizingY": "variable",
+  "windowMinWidth": 0,
+  "windowMinHeight": 0,
+  "windowMaxWidth": 32767,
+  "windowMaxHeight": 32767,
+  "rightMargin": 20,
+  "bottomMargin": 20,
+  "events": ["onLoad", "onUnload"],
+  "windowTitle": "window title",
+  "destination": "detailScreen",
+  "method": "method.4dm",
+  "pages": [
+    { "objects": {} },
+    {
+      "objects": {
+        "myButton": {
+          "type": "button",
+          "left": 20,
+          "top": 20,
+          "width": 100,
+          "height": 24,
+          "text": "OK",
+          "method": "ObjectMethods/myButton.4dm",
+          "events": ["onClick"]
+        }
+      }
+    }
+  ]
+}
+```
+
+Each of these is a real failure if omitted:
+
+* `pages` needs at least two entries. Index 0 is always visible; index 1
+  is the first real page.
+* `top` and `left` are required on every object.
+* `"method": "method.4dm"` is what binds the form method. Creating the
+  file at the conventional path is not enough -- without this property
+  `On Load` never fires and the code is silently dead.
+* `"method": "ObjectMethods/<Object>.4dm"` is what binds an object method,
+  and `"events"` is what lets it receive anything.
+
+### The form method
+
+The form method is not an ordinary project method: **it receives no
+parameters.** Data reaches it as `Form`, which `DIALOG` sets from its second
+argument (`DIALOG("Form"; $data; *)`). A `#DECLARE($params : Object)` at the
+top of a form method is therefore wrong. Interpreted, and under `validate` /
+`check-syntax`, it is silent: `$params` is always `Null`, so a
+`$params.seed`-style handoff does nothing and reports nothing. `Compile
+project` rejects it (tool4d 21.2 LTS and 21 R4) with two errors on the
+`#DECLARE` line, `Too many parameters have been passed to this method.` and
+`The parameter $1 has not been explicitly declared.`, reported with
+`code.type` `formMethod`. Delete the `#DECLARE`; read the key off `Form`
+instead:
+
+```4d
+: (FORM Event.code=On Load)
+	If (Value type(Form.seed)=Is object)
+		$scene.seed(Form; Form.seed)
+	End if
+```
+
+This differs from the start method, which is a real project method that
+`CALL WORKER`/`New process` calls with a parameter -- see the `4dstartup`
+skill.
+
+## Route Table
+
+Open only the file for the object(s) the task touches.
+
+| Task involves | Open |
+|---|---|
+| Form structure: pages, events, window sizing, entry order, form class, data sources, fonts, icons | `references/form-concepts.md` |
+| Stylesheets, `class`, dark mode, Liquid Glass / Fluent UI, button heights | `skills/4dcss/SKILL.md` |
+| Button | `references/objects/button.md` |
+| Checkbox / three-state | `references/objects/checkbox.md` |
+| Radio button / radioGroup | `references/objects/radio-button.md` |
+| Button grid | `references/objects/button-grid.md` |
+| Picture button (animated / frame-based) | `references/objects/picture-button.md` |
+| Splitter | `references/objects/splitter.md` |
+| Ruler | `references/objects/ruler.md` |
+| Stepper | `references/objects/stepper.md` |
+| Progress indicator / thermometer | `references/objects/progress-indicator.md` |
+| Spinner | `references/objects/spinner.md` |
+| Rectangle shape | `references/objects/rectangle.md` |
+| Line shape | `references/objects/line.md` |
+| Oval shape | `references/objects/oval.md` |
+| Static picture | `references/objects/picture.md` |
+| Dropdown list | `references/objects/dropdown.md` |
+| Combo box | `references/objects/combo.md` |
+| Picture pop-up menu | `references/objects/picture-popup.md` |
+| Tab control | `references/objects/tab.md` |
+| Group box | `references/objects/group-box.md` |
+| Input / field / text entry | `references/objects/input.md` |
+| Static text / label / rotation / dynamic reference | `references/objects/text.md` |
+| Hierarchical list / tree / ListRef / choice list | `references/objects/list.md` |
+| Picture input: interactive SVG, mouse tracking, clickable map, drawing tool | `references/objects/picture-input.md` |
+| List box: columns, footers, `truncateMode`, `resizingMode`, `rowHeight`, selection binding | `references/objects/listbox.md` |
+| Subform container: `Form` inside a subform, parent ↔ subform calls, subform pages | `references/objects/subform.md` |
+| Long operations without freezing the form: `SET TIMER`, `CALL FORM`, async callbacks, status lines fed by callbacks | `references/async-ui.md` |
+| Positioning, sizing, aligning, spacing objects; rendered vs declared size; overlap checks | `references/layout.md` (+ `scripts/form_layout_calc.py`) |
+| Official doc page for an object type, property group or event | `references/docs-index.md` |
+| Fake buttons (hidden button over a rectangle and a label) to real buttons | `references/objects/button.md` (+ `scripts/fake_buttons.py`) |
+| SVG rendering engine: supported elements, filters, `SVG SET ATTRIBUTE` | `references/objects/svg-rendering.md` |
+| Resolving a property name: JSON key, CSS name, getter/setter command | `references/property-reference.md` |
+| Quick visual assessment with `fourdform`, or a second opinion using `FORM SCREENSHOT` or printing | `references/screenshot-rendering.md` |
+
+If a task spans several objects, open the files for exactly those objects.
+Do not open unrelated files "just in case".
+
+Each reference file carries `object`, `json_type`, `keywords`, and
+`summary` front matter. Skim that to confirm relevance; it is not a
+substitute for reading the body of the file you selected.
+
+## Definition of Done
+
+A form task is complete when all three hold. Report each explicitly.
+
+1. **Schema validation passes** for every `.4DForm` written or modified:
+
+   ```sh
+   tools/4dform/boon schemas/4dform/formsSchema.json <form.4DForm>
+   ```
+
+2. **`.4dm` validation reports no errors** for every form method and
+   object method written or modified (exit code `0`):
+
+   ```sh
+   tools/4dlsp/tool4d-lsp-stdio validate --workspace Project/ <each .4dm>
+   ```
+
+3. **Every `ObjectMethods/*.4dm` is referenced by a `"method"` property**
+   in the form JSON, and the object also declares the `"events"` it needs.
+
+Run step 3 with the bundled script (stdlib only, exit code `1` on a problem):
+
+```sh
+python3 skills/4dform/scripts/check_object_methods.py Project/Sources/Forms
+```
+
+It reports every `ObjectMethods/*.4dm` that no object references, every
+`"method"` that points to a missing file, and every object method whose
+object has no `"events"`. An orphaned object method produces no error at
+all -- it is simply never called, so the form appears to load correctly and
+does nothing. Neither schema validation, `validate`/`check-syntax`, nor a
+headless self-test that calls the form's class directly can see it (observed:
+a form whose buttons all did nothing while every headless check passed).
+Only a GUI click or this check does.
+
+**A fourth check is cheap and worth adding when 4D is available:** have a
+`tool4d` startup method call `FORM LOAD(<form name>; *)` inside `Try`. It
+loads the definition with no window, and an unknown name raises
+`[81] The form was not found`, so a green run proves that the compiler and
+4D accepted this form -- something schema validation cannot show. Listing the
+loaded objects is covered in "Headless Layout Check" below: only the
+current-form call `FORM GET OBJECTS($names; $types)` was observed to work
+headlessly. The name-taking variant (`FORM GET OBJECTS($pointers; <name>; "")`)
+and `FORM Convert to dynamic` fail with `[59]` argument errors (see
+`skills/4dcli/SKILL.md`), so per-object property introspection still needs a
+GUI run.
+
+The two validators are not interchangeable. Schema validation gates the
+artifact; `.4dm` validation gates the code. Both must pass and neither is
+sufficient alone. `jq empty` is not schema validation and does not count
+toward any of the three.
+
+### What the done-gate cannot catch
+
+Schema validation does **not** reject a misspelled or invented property
+name. The schema deliberately does not set `additionalProperties: false`,
+because the Modification rules require preserving properties that are not
+understood. The practical consequence is that `"lefft": 5` on a button
+validates clean and the property is simply ignored at runtime -- the
+object silently renders at the wrong position with no error anywhere.
+
+This is the one failure class the done-gate misses, and inventing a
+plausible-looking property name is exactly the mistake to expect. Treat
+`references/property-reference.md` as the authority on whether a property
+name is real. If you cannot find a property there or in the object's
+reference file, you are inventing it -- do not write it.
+
+Do not add `additionalProperties: false` to the schema to close this gap.
+`AGENTS.md` forbids modifying a schema to change what passes, and the
+permissiveness here is intentional.
+
+## Schema
+
+The 4D Form schema is:
+
+```
+schemas/4dform/formsSchema.json
+```
+
+The path is relative to the skillset root (the folder holding `AGENTS.md`),
+not to this skill: `.agents/schemas/4dform/formsSchema.json` in a consumer
+repository, `4d-skills/schemas/4dform/formsSchema.json` in the
+`miyako/skills` source checkout.
+
+Use this schema when validating a `.4DForm` file.
+
+Do not modify the schema to make an invalid Form pass validation.
+
+## Validation
+
+When validating a `.4DForm`:
+
+1. Confirm that the file is valid JSON.
+
+2. Validate the file against:
+
+   ```
+   schemas/4dform/formsSchema.json
+   ```
+
+3. Report any validation errors with their location and relevant property
+   information when available.
+
+A successful JSON parse alone must not be reported as successful 4D Form
+validation.
+
+Use `boon` for JSON Schema validation, via its provisioned path (see Tool
+Dependencies below):
+
+```
+tools/4dform/boon schemas/4dform/formsSchema.json <file>
+```
+
+Do not assume that `jq` alone performs JSON Schema validation.
+
+`boon` reports a mismatch for every `oneOf` branch of a failing object, so
+one real error can print many lines. Filter on the instance path to find
+it. Before calling an error a defect, validate the unmodified form too: if
+4D itself wrote the failing value, suspect a schema gap and fix the schema
+with evidence from the 4D docs (`borderStyle: "custom"` was such a gap).
+
+## Modification
+
+When modifying a `.4DForm`:
+
+* Preserve the existing JSON structure.
+* Make the smallest necessary change.
+* Preserve properties that are not directly involved in the requested change.
+* Do not remove unknown properties merely because they are not understood.
+* Do not arbitrarily reorder properties.
+* Avoid unrelated formatting changes.
+* Do not introduce properties based solely on assumptions about 4D.
+
+For scripted edits, Python round-trips a `.4DForm` byte-identically
+(verified on 4D 21 R5 forms): `json.load`, then write
+`json.dumps(obj, indent="\t", ensure_ascii=False)` and add a trailing
+newline only if the original had one. Some 4D-written forms start with a
+UTF-8 BOM: read with `utf-8-sig` and write the BOM back if it was there. Diff an unmodified round-trip first;
+any change there is the script's, not yours.
+
+After modification, validate the resulting file against the 4D Form schema.
+
+Review the resulting diff for unintended changes.
+
+## Generic JSON Tools
+
+Generic JSON tools may be used for inspection and syntax validation.
+
+For example:
+
+```
+jq empty <file>
+```
+
+However, generic JSON validation does not replace 4D Form schema validation.
+
+## Schema Errors
+
+If a Form fails schema validation, determine whether:
+
+* the file is malformed;
+* the property/value does not satisfy the schema;
+* the wrong version of the schema is being used; or
+* the schema does not describe the artifact correctly.
+
+Do not "fix" validation failures by weakening or modifying the schema.
+
+## Tool Dependencies
+
+This skill requires `boon` for JSON Schema validation, and `fourdform`
+only when a standalone PNG preview is requested. Do not provision the
+renderer for validation-only tasks.
+
+Prefer `tools/4dform/boon` over any system-installed boon. Before validating,
+check whether it has been provisioned:
+
+```sh
+test -x tools/4dform/boon
+```
+
+If `tools/4dform/boon` does not exist, follow the download procedure in
+`skills/4dtools/SKILL.md` to provision it.
+
+Use `tools/4dform/boon` (or `tools\4dform\boon.exe` on Windows) in all validation
+commands (as in "Validation" above) -- do not use a bare `boon`.
+
+Do not duplicate tool installation logic in this skill.
+
+## Visual Assessment: Quick Preview First
+
+For a quick visual assessment of layout, spacing, labels, or appearance
+on macOS or Windows, start with `tools/4dform/fourdform` or
+`tools\4dform\fourdform.exe`, respectively. It previews a `.4DForm`
+without opening 4D or installing a startup method. Provision
+it through `skills/4dtools/SKILL.md` if missing. Read
+`references/screenshot-rendering.md` for preview limitations and the
+distinction from actual 4D runtime captures.
+Do not launch 4D/tool4d for every initial assessment. If the user explicitly
+needs runtime behavior or a 4D-produced capture, go directly to the
+appropriate 4D/tool4d workflow below instead.
+
+```sh
+tools/4dform/fourdform --help
+tools/4dform/fourdform --version
+tools/4dform/fourdform Project/Sources/Forms/Login/form.4DForm \
+  --output Login.png \
+  --theme classic-light \
+  --page 1 \
+  --scale 2 \
+  --max-dimension 4096 \
+  --language en
+```
+
+On Windows (PowerShell), with the packaged companion DLLs and WebView2
+license notice beside the executable and the Evergreen Microsoft Edge
+WebView2 Runtime installed:
+
+```powershell
+& tools\4dform\fourdform.exe --help
+& tools\4dform\fourdform.exe --version
+& tools\4dform\fourdform.exe Project/Sources/Forms/Login/form.4DForm `
+  --output Login.png `
+  --theme fluent-light `
+  --page 1 `
+  --scale 2 `
+  --max-dimension 4096 `
+  --language en
+```
+
+The positional input is a `.4DForm` **file path**, not a form name or a
+`.4DProject` path. `--output` names the actual PNG file.
+
+| Host | Accepted `--theme` values | Default without `--theme` |
+|---|---|---|
+| macOS | `classic-light`, `classic-dark`, `liquid-glass-light`, `liquid-glass-dark` | `classic-dark` if the form's `colorScheme` forces dark, otherwise `classic-light` |
+| Windows | `classic`, `fluent-light`, `fluent-dark` | `fluent-dark` if the form forces dark; otherwise `fluent-light` if `fluentUI` is set, otherwise `classic` |
+
+Cross-platform themes are rejected with exit code **2**. There are no
+theme aliases or Windows previews on macOS: do not map `classic` to
+`classic-light`, or try Fluent themes on a Mac.
+Use `--page N`, `--scale NUMBER`,
+`--max-dimension NUMBER`, and `--language TAG` as needed. Check the
+installed CLI's `--help` for defaults and numeric limits rather than
+guessing them.
+
+Respect a forced form color scheme: an explicitly incompatible theme is
+an error, not a request to silently override the form.
+
+After a successful exit, check that the requested file exists and is
+recognized as PNG (for example, `file Login.png` on macOS, or a PNG-aware
+image reader on Windows), then inspect the image. An HTML file or an
+unverified filename is not a PNG result.
+Rendering produces a static reference preview, not a native screenshot,
+schema validation, or evidence that form methods executed in real 4D.
+Windows tab controls and group boxes are approximate, and popups display
+the object name rather than runtime values. Neither a plausible preview
+nor a second-opinion capture replaces the done-gate.
+
+The standalone CLI supports macOS 12+ and Windows 10+, arm64/x64; Linux
+is unavailable. Do not download a different platform's binary or
+silently substitute HTML for PNG. See `skills/4dtools/SKILL.md` for
+platform prerequisites, release availability, and verified installation.
+
+### Second Opinion with 4D/tool4d
+
+Use a 4D-produced capture when the quick preview is ambiguous, an object
+or property is unsupported, the result seems inconsistent with the form
+source, or the user asks for a second opinion. Also use this route when
+the standalone CLI is unavailable on the current platform. Report any
+preview error or limitation before switching engines; do not silently
+hide a failure or present the fallback as a `fourdform` result.
+
+Choose the capture that answers the actual question, following
+`skills/4dcli/SKILL.md` for version checks, startup-method installation,
+invocation, and output verification:
+
+| Question | Capture |
+|---|---|
+| How does 4D draw the Form Editor's static template? | `tool4d` with `project_form_to_image`, using `FORM SCREENSHOT`; no form methods or CSS stylesheets |
+| How does the form print with stylesheets applied? | `tool4d` with `print_form_to_file`; PDF, not a screen screenshot |
+| How does the form look after `On Load` or runtime bindings? | Full `4D`, without `--headless`, with the `dialog_screenshot` chain (`DIALOG` + `CALL FORM` + `FORM SCREENSHOT`) |
+
+Inspect the second capture and compare the relevant objects, page,
+language, and appearance with the first preview. Explain discrepancies
+in terms of each renderer's scope rather than assuming either image is
+proof of all runtime behavior. If the required 4D engine is unavailable,
+report that the second opinion could not be obtained.
+
+### Headless Layout Check (no window)
+
+When no capture is possible -- `FORM SCREENSHOT` needs 4D 21 R3 or later, or
+the host is `tool4d` in CI -- a `--startup-method` run can still prove that
+the `.4DForm` JSON and its object tree are loadable, and that the objects a
+form method dispatches on still exist. `FORM LOAD` parses the form and builds
+its objects; `FORM GET OBJECTS` then lists them:
+
+```4d
+// run from a --startup-method method, with a local error handler installed
+ON ERR CALL("FormLoadError"; ek local)   // records Last errors into a Text var
+FORM LOAD("Order")
+FORM GET OBJECTS($names; $types)          // no form-name parameter
+// ... assert on $names: every object the form method branches on
+FORM UNLOAD                               // no parameter either
+ON ERR CALL(""; ek local)
+```
+
+Two traps, observed on 21.2 LTS (21.100694):
+
+* `FORM GET OBJECTS($names; $types; "Order")` does not exist -- the compiler
+  rejects the third argument with `Impossible to cast Text to Integer.`
+  Load the form first, then read the current form's objects.
+* `FORM LOAD` does **not** run the `On Load` method. It validates structure and
+  object names only; call the form's binding entry point directly (keep the
+  binding in a class method that takes a plain object) if its behaviour must be
+  covered headlessly.
+
+`$names` also contains the page and canvas objects, so compare a required-name
+list against it rather than expecting an object count to match the form file.
+
+## Output
+
+When reporting validation results, identify:
+
+* the file;
+* whether JSON syntax validation succeeded;
+* whether schema validation succeeded;
+* the relevant schema;
+* each validation error, including its path/location when available.
